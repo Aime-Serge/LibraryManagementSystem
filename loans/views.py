@@ -1,13 +1,14 @@
-from django.shortcuts import render
-
-# Create your views here.
-from rest_framework import generics, permissions, status
-from rest_framework.views import APIView
-from rest_framework.response import Response
 from django.utils import timezone
-from .models import Loan
-from .serializers import LoanSerializer, BorrowBookSerializer
+from django.core.mail import send_mail
+from django.db import transaction
+from rest_framework import generics, permissions, status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from users.permissions import IsAdminUser, IsLibrarianUser
 from books.models import Book
+from .models import Loan
+from .serializers import BorrowBookSerializer, LoanSerializer
 
 
 class LoanListView(generics.ListAPIView):
@@ -16,6 +17,14 @@ class LoanListView(generics.ListAPIView):
 
     def get_queryset(self):
         return Loan.objects.filter(user=self.request.user)
+
+
+class OverdueLoanListView(generics.ListAPIView):
+    serializer_class = LoanSerializer
+    permission_classes = [permissions.IsAuthenticated, (IsAdminUser | IsLibrarianUser)]
+
+    def get_queryset(self):
+        return Loan.objects.filter(due_at__lt=timezone.now(), status='borrowed')
 
 
 class BorrowBookView(APIView):
@@ -39,25 +48,38 @@ class ReturnBookView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, pk):
-        loan = Loan.objects.filter(
-            id=pk,
-            user=request.user,
-            status='borrowed'
-        ).first()
+        with transaction.atomic():
+            try:
+                loan = Loan.objects.select_for_update().get(
+                    id=pk,
+                    user=request.user,
+                    status='borrowed'
+                )
+            except Loan.DoesNotExist:
+                return Response(
+                    {"detail": "Active loan not found."},
+                    status=status.HTTP_404_NOT_FOUND
+                )
 
-        if not loan:
-            return Response(
-                {"detail": "Active loan not found."},
-                status=status.HTTP_404_NOT_FOUND
-            )
+            loan.status = 'returned'
+            loan.returned_at = timezone.now()
+            loan.save()
 
-        loan.status = 'returned'
-        loan.returned_at = timezone.now()
-        loan.save()
+            book = loan.book
+            book.copies_available += 1
+            book.save()
 
-        book = loan.book
-        book.copies_available += 1
-        book.save()
+        # Send confirmation email
+        send_mail(
+            'Book Returned Successfully',
+            f'Hi {loan.user.username},\n\n'
+            f'You have successfully returned the book "{book.title}".\n'
+            f'Return Date: {loan.returned_at.strftime("%Y-%m-%d %H:%M")}\n\n'
+            'Thank you for using the Library Management System.',
+            'no-reply@librarysystem.com',
+            [loan.user.email],
+            fail_silently=False,
+        )
 
         return Response(
             LoanSerializer(loan).data,

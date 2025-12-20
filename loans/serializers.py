@@ -1,8 +1,9 @@
-from rest_framework import serializers
-from django.utils import timezone
 from datetime import timedelta
-from .models import Loan
+from django.utils import timezone
+from django.db import transaction
+from rest_framework import serializers
 from books.models import Book
+from .models import Loan
 
 
 class LoanSerializer(serializers.ModelSerializer):
@@ -16,7 +17,7 @@ class LoanSerializer(serializers.ModelSerializer):
             'book',
             'book_title',
             'borrowed_at',
-            'due_date',
+            'due_at',
             'returned_at',
             'status',
         ]
@@ -24,7 +25,6 @@ class LoanSerializer(serializers.ModelSerializer):
             'id',
             'borrowed_at',
             'returned_at',
-            'status',
         ]
 
 
@@ -33,9 +33,9 @@ class BorrowBookSerializer(serializers.Serializer):
 
     def validate(self, data):
         user = self.context['request'].user
-        book = Book.objects.filter(id=data['book_id']).first()
-
-        if not book:
+        try:
+            book = Book.objects.get(id=data['book_id'])
+        except Book.DoesNotExist:
             raise serializers.ValidationError("Book not found.")
 
         if book.copies_available < 1:
@@ -55,14 +55,23 @@ class BorrowBookSerializer(serializers.Serializer):
 
     def create(self, validated_data):
         user = self.context['request'].user
-        book = validated_data['book']
+        book_id = validated_data['book'].id
 
-        book.copies_available -= 1
-        book.save()
+        with transaction.atomic():
+            book = Book.objects.select_for_update().get(id=book_id)
 
-        loan = Loan.objects.create(
-            user=user,
-            book=book,
-            due_date=timezone.now() + timedelta(days=14),
-        )
+            if book.copies_available < 1:
+                raise serializers.ValidationError("No copies available for this book.")
+
+            book.copies_available -= 1
+            book.save()
+
+            loan = Loan.objects.create(
+                user=user,
+                book=book,
+                status='borrowed'
+            )
         return loan
+
+    def update(self, instance, validated_data):
+        pass
