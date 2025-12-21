@@ -12,6 +12,7 @@ class Loan(models.Model):
     STATUS_CHOICES = (
         ('borrowed', 'Borrowed'),
         ('returned', 'Returned'),
+        ('overdue', 'Overdue'),
     )
 
     user = models.ForeignKey(
@@ -25,12 +26,14 @@ class Loan(models.Model):
         related_name='loans'
     )
     borrowed_at = models.DateTimeField(auto_now_add=True)
-    due_at = models.DateTimeField()
+    due_at = models.DateTimeField(db_index=True)
     returned_at = models.DateTimeField(null=True, blank=True)
     status = models.CharField(
         max_length=20,
-        choices=STATUS_CHOICES
+        choices=STATUS_CHOICES,
+        db_index=True
     )
+    is_renewed = models.BooleanField(default=False)
 
     def __str__(self):
         return f"{self.user.username} - {self.book.title}"

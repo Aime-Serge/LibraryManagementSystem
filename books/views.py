@@ -1,7 +1,7 @@
 from rest_framework import generics, permissions, filters
 from .models import Book
 from .serializers import BookSerializer
-from users.permissions import IsLibrarianUser, IsAdminUser
+from users.permissions import IsLibrarianUser, IsAdminUser, IsAdminOrLibrarian
 
 
 class BookListCreateView(generics.ListCreateAPIView):
@@ -21,7 +21,7 @@ class BookListCreateView(generics.ListCreateAPIView):
     def get_permissions(self):
         if self.request.method in permissions.SAFE_METHODS:
             return [permissions.IsAuthenticated()]
-        return [IsAdminUser() or IsLibrarianUser()]
+        return [IsAdminOrLibrarian()]
 
 
 class BookDetailView(generics.RetrieveUpdateDestroyAPIView):
@@ -31,4 +31,4 @@ class BookDetailView(generics.RetrieveUpdateDestroyAPIView):
     def get_permissions(self):
         if self.request.method in permissions.SAFE_METHODS:
             return [permissions.IsAuthenticated()]
-        return [IsAdminUser() or IsLibrarianUser()]
+        return [IsAdminOrLibrarian()]

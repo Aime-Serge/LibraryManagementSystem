@@ -43,6 +43,7 @@ urlpatterns = [
     path('api/users/', include('users.urls')),
     path('api/books/', include('books.urls')),
     path('api/loans/', include('loans.urls')),
+    path('api/reservations/', include('reservations.urls')),
 
     # API documentation
     path('swagger<format>/', schema_view.without_ui(cache_timeout=-1), name='schema-json'),

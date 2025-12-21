@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     'books',
     'users',
     'loans',
+    'reservations',
 ]
 
 MIDDLEWARE = [
@@ -154,4 +155,10 @@ REST_FRAMEWORK = {
 
 # Email Configuration for Development
 EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+
+# Borrowing Limits
+BORROWING_LIMITS = {
+    'student': 3,
+    'teacher': 10,
+}
 
